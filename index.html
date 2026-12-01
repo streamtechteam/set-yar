@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101110"><meta name="description" content="برنامه و دفتر تمرین باشگاه">
+<title>ست‌یار | دفتر تمرین باشگاه</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="shell top"><a class="brand" href="#today"><span class="brand-icon" data-icon="dumbbell"></span>ست‌یار</a><nav aria-label="بخش‌ها"><a href="#today"><span data-icon="grid"></span> تمرین امروز</a><a href="#plans"><span data-icon="list"></span> برنامه‌ها</a><a href="#history"><span data-icon="history"></span> تاریخچه</a></nav><div class="date"><span data-icon="calendar"></span><span id="date"></span></div></div></header>
+<main class="shell">
+<section id="today" class="view">
+<div class="hero"><div><p class="eyebrow"><span></span> دفتر تمرین باشگاه</p><h1>تمرین امروز</h1><p class="hero-copy">برنامه‌ات را انتخاب کن و حرکت‌هایت را ثبت کن.</p></div></div>
+<div class="stats" id="stats"></div>
+<div class="dashboard">
+<section class="panel workout"><div class="panel-head"><div class="heading"><span class="tile" data-icon="activity"></span><div><h2>جلسهٔ امروز</h2><p id="session-caption">برنامهٔ تمرین و پیشرفت امروز</p></div></div><div class="progress-label" id="percent"></div></div>
+<div id="session"></div>
+</section>
+<aside class="panel plans"><div class="panel-head"><div class="heading"><span class="tile" data-icon="list"></span><div><h2>برنامه‌ها</h2><p>برای تمرین امروز انتخاب کن</p></div></div></div><div id="quick-plans" class="plan-list"></div><button class="outline full" data-action="add"><span data-icon="plus"></span> برنامهٔ جدید</button></aside>
+</div>
+</section>
+<section id="plans" class="view" hidden><div class="page-title"><div><h1>برنامه‌ها</h1><p>برنامه‌های باشگاه و حرکت‌های هر کدام را مدیریت کن.</p></div><div class="card-actions"><button class="outline" data-action="import-plan">واردکردن JSON</button><button class="primary" data-action="add"><span data-icon="plus"></span> برنامهٔ جدید</button></div><input id="plan-file" type="file" accept=".json,application/json" hidden></div><div id="all-plans" class="collection"></div></section>
+<section id="history" class="view" hidden><div class="page-title"><div><h1>تاریخچهٔ تمرین</h1><p>حرکت‌هایی که در هر جلسه ثبت کرده‌ای.</p></div><button id="share-history" class="outline" data-action="share-history" hidden>اشتراک‌گذاری تاریخچه</button></div><div id="history-list" class="collection"></div></section>
+</main>
+<footer><div class="shell footer-content"><span>ست‌یار</span><span><span data-icon="lock"></span> اطلاعات روی همین مرورگر ذخیره می‌شود</span></div></footer>
+<dialog id="editor"><form id="plan-form"><div class="panel-head"><h2 id="editor-title">برنامهٔ جدید</h2><button type="button" class="icon-button" data-action="close" aria-label="بستن" data-icon="close"></button></div><label class="field">نام برنامه<input name="title" maxlength="70" required placeholder="مثلاً تمرین پا"></label><h3>حرکت‌ها</h3><div id="exercise-fields"></div><button class="outline full" type="button" data-action="add-row"><span data-icon="plus"></span> افزودن حرکت</button><div class="form-actions"><button class="primary" type="submit">ذخیرهٔ برنامه</button><button type="button" class="outline" data-action="close">انصراف</button></div></form></dialog>
+<dialog id="confirm"><div class="panel-head"><h2 id="confirm-title"></h2></div><p id="confirm-copy"></p><div class="form-actions"><button class="primary" data-action="confirm">تأیید</button><button class="outline" data-action="cancel">انصراف</button></div></dialog>
+<dialog id="share" aria-labelledby="share-title">
+  <div class="panel-head"><h2 id="share-title">اشتراک‌گذاری</h2><button class="icon-button" data-action="close-share" data-icon="close" aria-label="بستن"></button></div>
+  <label id="include-history-label"><input id="include-history" type="checkbox"> تاریخچهٔ همین برنامه هم اضافه شود</label>
+  <label class="field share-field">متن آمادهٔ ارسال<textarea id="share-text" dir="auto" rows="8" readonly></textarea></label>
+  <div class="form-actions"><button class="primary" data-action="copy-share">کپی متن</button><button class="outline" data-action="send-share" hidden>ارسال</button><button class="outline" data-action="download-plan" hidden>دانلود JSON برنامه</button></div>
+  <p id="share-status" class="meta" role="status"></p>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+</body></html>
