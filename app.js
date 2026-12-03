@@ -22,6 +22,7 @@ const confirmDialog = $('#confirm');
 const shareDialog = $('#share');
 const shareText = $('#share-text');
 const planFile = $('#plan-file');
+const historyFile = $('#history-file');
 const includeHistory = $('#include-history');
 const form = $('#plan-form');
 const uid = () => globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
@@ -140,6 +141,7 @@ function render() {
   ).join('') || '<p class="empty panel">هنوز برنامه‌ای اضافه نشده است.</p>';
   const history = completedSessions();
   $('#share-history').hidden = !history.length;
+  $('#export-history').hidden = !history.length;
   $('#history-list').innerHTML = history.map(([date,day]) =>
     '<article class="panel"><div class="panel-head"><div class="heading">' + tile('calendar') + '<div><h2>' + escape(day.name) + '</h2><p>' + displayDate(date) + '</p></div></div><span class="progress-label">' + count(day.done.length) + '</span></div>' +
     day.exercises.filter(move => day.done.includes(move.id)).map(move => exercise(move, false, true)).join('') + '</article>'
@@ -208,12 +210,12 @@ function exportPlan(plan) {
     plan:{name, exercises:exercises.map(({name, sets, reps, category}) => ({name, sets, reps, ...(category ? {category} : {})}))}
   }, null, 2);
 }
-function downloadPlan(plan) {
-  const file = new Blob([exportPlan(plan)], {type:'application/json'});
+function downloadJson(text, filename) {
+  const file = new Blob([text], {type:'application/json'});
   const url = URL.createObjectURL(file);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'set-yard-plan.json';
+  link.download = filename;
   document.body.append(link);
   link.click();
   link.remove();
@@ -222,7 +224,10 @@ function downloadPlan(plan) {
 function parsePlan(text) {
   const file = JSON.parse(text);
   if (file?.format !== 'set-yard-plan' || file.version !== 1) throw new Error('Unsupported format');
-  const {name, exercises} = file.plan ?? {};
+  return parseWorkout(file.plan);
+}
+function parseWorkout(workout) {
+  const {name, exercises} = workout ?? {};
   const validText = (value, maxLength) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= maxLength;
   if (!validText(name, 70) || !Array.isArray(exercises) || !exercises.length) throw new Error('Invalid plan');
   const moves = exercises.map(move => {
@@ -247,6 +252,70 @@ planFile.addEventListener('change', async () => {
     return;
   }
   commit(next => { next.plans.push(plan); }, 'برنامه وارد شد.');
+});
+function exportHistory() {
+  const sessions = completedSessions().map(([date, session]) => ({
+    date,
+    planId:session.id,
+    name:session.name,
+    exercises:session.exercises.map(({id, name, sets, reps, category}) => ({
+      name, sets, reps, ...(category ? {category} : {}),
+      status:session.done.includes(id) ? 'done' : session.skipped?.includes(id) ? 'skipped' : 'pending'
+    }))
+  }));
+  return JSON.stringify({format:'set-yard-history', version:1, sessions}, null, 2);
+}
+function parseHistory(text) {
+  const file = JSON.parse(text);
+  if (file?.format !== 'set-yard-history' || file.version !== 1 || !Array.isArray(file.sessions)) {
+    throw new Error('Unsupported history format');
+  }
+  const days = new Map();
+  for (const entry of file.sessions) {
+    const date = entry?.date;
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || days.has(date)) {
+      throw new Error('Invalid or duplicate date');
+    }
+    const timestamp = new Date(date + 'T00:00:00Z');
+    if (!Number.isFinite(timestamp.getTime()) || timestamp.toISOString().slice(0, 10) !== date) {
+      throw new Error('Invalid date');
+    }
+    if (typeof entry.planId !== 'string' || !entry.planId) throw new Error('Invalid plan ID');
+    const workout = parseWorkout(entry);
+    const done = [];
+    const skipped = [];
+    entry.exercises.forEach(({status}, index) => {
+      const {id} = workout.exercises[index];
+      if (status === 'done') done.push(id);
+      else if (status === 'skipped') skipped.push(id);
+      else if (status !== 'pending') throw new Error('Invalid exercise status');
+    });
+    if (!done.length) throw new Error('Empty session');
+    days.set(date, {...workout, id:entry.planId, done, skipped});
+  }
+  return days;
+}
+historyFile.addEventListener('change', async () => {
+  const [file] = historyFile.files;
+  historyFile.value = '';
+  if (!file) return;
+  let days;
+  try {
+    days = parseHistory(await file.text());
+  } catch {
+    notify('فایل معتبر نیست. فایل JSON تاریخچهٔ ست‌یار را انتخاب کن.');
+    return;
+  }
+  let added = 0;
+  if (commit(next => {
+    for (const [date, session] of days) {
+      if (Object.hasOwn(next.days, date)) continue;
+      next.days[date] = session;
+      added++;
+    }
+  })) {
+    notify(fmt.format(added) + ' جلسه وارد شد. ' + fmt.format(days.size - added) + ' تاریخ تکراری رد شد.');
+  }
 });
 includeHistory.addEventListener('change', updateShareText);
 function ask(title, copy, callback) {
@@ -310,10 +379,12 @@ document.addEventListener('click', event => {
     if (plan) openShare(plan);
   }
   if (action === 'share-history') openShare();
+  if (action === 'export-history') downloadJson(exportHistory(), 'set-yard-history.json');
+  if (action === 'import-history') historyFile.click();
   if (action === 'close-share') shareDialog.close();
   if (action === 'copy-share') copyShare();
   if (action === 'send-share') sendShare();
-  if (action === 'download-plan' && sharedPlan) downloadPlan(sharedPlan);
+  if (action === 'download-plan' && sharedPlan) downloadJson(exportPlan(sharedPlan), 'set-yard-plan.json');
   if (action === 'import-plan') planFile.click();
   if (action === 'skip-move') updateMoveStatus(id, 'toggle-skip', 'button.skip-move');
   if (action === 'add-row') addRow().querySelector('input').focus();
