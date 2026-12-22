@@ -32,3 +32,6 @@
 .plan-content{padding:15px 19px 19px;border-top:1px solid var(--line)}
 .plan-content .card-actions{margin-top:14px}
 @media(max-width:620px){.plan-summary,.plan-content{padding:12px}}
+.history-actions{margin-top:14px}
+#editor select{width:100%;padding:8px;border:1px solid #42483d;border-radius:8px;background:#111310;color:var(--text);font:inherit}
+#editor-error:not(:empty){margin-top:12px;color:#ffb4a9}

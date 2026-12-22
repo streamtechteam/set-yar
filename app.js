@@ -36,6 +36,7 @@ const defaults = [
 ];
 let state = {plans:defaults, days:{}};
 let editing = null;
+let editingSession = null;
 let pending = null;
 let sharedPlan = null;
 let toastTimer;
@@ -63,7 +64,7 @@ function read() {
 }
 function commit(update, message) {
   const next = structuredClone(read());
-  update(next);
+  if (update(next) === false) return false;
   try {
     localStorage.setItem(key, JSON.stringify(next));
   } catch {
@@ -143,8 +144,10 @@ function render() {
   $('#share-history').hidden = !history.length;
   $('#export-history').hidden = !history.length;
   $('#history-list').innerHTML = history.map(([date,day]) =>
-    '<article class="panel"><div class="panel-head"><div class="heading">' + tile('calendar') + '<div><h2>' + escape(day.name) + '</h2><p>' + displayDate(date) + '</p></div></div><span class="progress-label">' + count(day.done.length) + '</span></div>' +
-    day.exercises.filter(move => day.done.includes(move.id)).map(move => exercise(move, false, true)).join('') + '</article>'
+    '<article class="panel"><div class="panel-head card-head"><div class="heading">' + tile('calendar') + '<div><h2>' + escape(day.name) + '</h2><p>' + displayDate(date) + '</p></div></div><span class="progress-label">' + count(day.done.length) + '</span></div>' +
+    day.exercises.filter(move => day.done.includes(move.id)).map(move => exercise(move, false, true)).join('') +
+    '<div class="card-actions history-actions"><button class="outline"' + action('edit-session',date) + '>ویرایش جلسه</button>' +
+    '<button class="outline"' + action('delete-session',date) + '>حذف جلسه</button></div></article>'
   ).join('') || '<p class="empty panel">با علامت‌زدن اولین حرکت، سابقهٔ تمرینت اینجا نمایش داده می‌شود.</p>';
 }
 function route() {
@@ -345,7 +348,7 @@ function selectPlan(id, goToday) {
   }
   select();
 }
-function addRow(move = {id:uid(), name:'', sets:3, reps:''}) {
+function addRow(move = {id:uid(), name:'', sets:3, reps:''}, moveStatus) {
   const row = document.createElement('div');
   row.className = 'fields';
   row.dataset.id = move.id;
@@ -354,15 +357,35 @@ function addRow(move = {id:uid(), name:'', sets:3, reps:''}) {
     '<label class="field">تکرار<input name="reps" dir="auto" maxlength="160" placeholder="مثلاً ۱۲–۱۵ یا ۱۰+۱۰" required value="' + escape(move.reps) + '"></label>' +
     '<button class="icon-button" type="button" data-action="remove-row" aria-label="حذف حرکت">' + icon('close') + '</button>' +
     '<label class="field category-field">دستهٔ حرکت (اختیاری)<input name="category" maxlength="40" placeholder="مثلاً پا" value="' + escape(move.category ?? '') + '"></label>';
+  if (editingSession) {
+    const status = document.createElement('label');
+    status.className = 'field category-field';
+    status.innerHTML = 'وضعیت حرکت<select name="status"><option value="done">انجام شده</option>' +
+      '<option value="pending">انجام نشده</option><option value="skipped">رد شده</option></select>';
+    status.querySelector('select').value = moveStatus ?? 'done';
+    row.append(status);
+  }
   $('#exercise-fields').append(row);
   return row;
 }
-function openEditor(plan) {
+function openEditor(plan, date) {
+  editingSession = date ? {date, original:JSON.stringify(plan)} : null;
   editing = plan?.id ?? null;
-  $('#editor-title').textContent = editing ? 'ویرایش برنامه' : 'برنامهٔ جدید';
+  $('#editor-title').textContent = date ? 'ویرایش جلسه' : editing ? 'ویرایش برنامه' : 'برنامهٔ جدید';
+  $('#editor-save').textContent = date ? 'ذخیرهٔ جلسه' : 'ذخیرهٔ برنامه';
+  $('#editor-error').textContent = '';
+  $('#session-date-field').hidden = !date;
+  const dateInput = form.elements.sessionDate;
+  dateInput.disabled = !date;
+  dateInput.required = Boolean(date);
+  dateInput.max = date && date > dateKey() ? date : dateKey();
+  dateInput.value = date ?? '';
   form.elements.title.value = plan?.name ?? '';
   $('#exercise-fields').replaceChildren();
-  if (plan) plan.exercises.forEach(addRow);
+  if (plan) plan.exercises.forEach(move => {
+    const status = plan.done?.includes(move.id) ? 'done' : plan.skipped?.includes(move.id) ? 'skipped' : 'pending';
+    addRow(move, status);
+  });
   else addRow();
   editor.showModal();
 }
@@ -378,6 +401,19 @@ document.addEventListener('click', event => {
     const plan = state.plans.find(plan => plan.id === id);
     if (plan) openShare(plan);
   }
+  if (action === 'edit-session' && state.days[id]) openEditor(state.days[id], id);
+  if (action === 'delete-session' && state.days[id]) {
+    const original = JSON.stringify(state.days[id]);
+    ask('حذف جلسه', 'جلسهٔ ' + displayDate(id) + ' از تاریخچه حذف می‌شود.', () => {
+      commit(next => {
+        if (JSON.stringify(next.days[id]) !== original) {
+          notify('جلسه تغییر کرده است. دوباره تلاش کن.');
+          return false;
+        }
+        delete next.days[id];
+      }, 'جلسه حذف شد.');
+    });
+  }
   if (action === 'share-history') openShare();
   if (action === 'export-history') downloadJson(exportHistory(), 'set-yard-history.json');
   if (action === 'import-history') historyFile.click();
@@ -391,7 +427,7 @@ document.addEventListener('click', event => {
   if (action === 'remove-row') {
     const rows = $('#exercise-fields');
     if (rows.children.length > 1) button.closest('.fields').remove();
-    else notify('هر برنامه به دست‌کم یک حرکت نیاز دارد.');
+    else $('#editor-error').textContent = 'دست‌کم یک حرکت لازم است.';
   }
   if (action === 'select' || action === 'start') selectPlan(id, action === 'start');
   if (action === 'delete') ask('حذف برنامه', 'این برنامه از فهرست حذف می‌شود. جلسه‌های قبلی در تاریخچه می‌مانند.', () => {
@@ -415,10 +451,14 @@ form.addEventListener('submit', event => {
     reps:row.querySelector('[name=reps]').value.trim()
   }));
   if (!name || exercises.some(move => !move.name || !move.reps)) {
-    notify('نام برنامه، نام حرکت‌ها و تکرار هر حرکت را وارد کن.');
+    $('#editor-error').textContent = 'نام برنامه، نام حرکت‌ها و تکرار هر حرکت را وارد کن.';
     return;
   }
   const plan = {id:editing ?? uid(), name, exercises};
+  if (editingSession) {
+    saveSession(plan);
+    return;
+  }
   if (commit(next => {
     const index = next.plans.findIndex(item => item.id === plan.id);
     if (index < 0) next.plans.push(plan);
@@ -430,6 +470,37 @@ form.addEventListener('submit', event => {
     }
   }, 'برنامه ذخیره شد.')) editor.close();
 });
+function saveSession(plan) {
+  const error = $('#editor-error');
+  error.textContent = '';
+  const {date, original} = editingSession;
+  const destination = form.elements.sessionDate.value;
+  const done = [];
+  const skipped = [];
+  Array.from($('#exercise-fields').children).forEach((row, index) => {
+    const status = row.querySelector('[name=status]').value;
+    if (status === 'done') done.push(plan.exercises[index].id);
+    if (status === 'skipped') skipped.push(plan.exercises[index].id);
+  });
+  if (!done.length) {
+    error.textContent = 'برای ذخیرهٔ جلسه، دست‌کم یک حرکت را انجام‌شده علامت بزن.';
+    return;
+  }
+  const saved = commit(next => {
+    if (JSON.stringify(next.days[date]) !== original) {
+      error.textContent = 'جلسه تغییر کرده است. پنجره را ببند و دوباره جلسه را باز کن.';
+      return false;
+    }
+    if (destination !== date && Object.hasOwn(next.days, destination)) {
+      error.textContent = 'برای این تاریخ یک جلسه وجود دارد. تاریخ دیگری انتخاب کن.';
+      return false;
+    }
+    delete next.days[date];
+    next.days[destination] = {...plan, done, skipped};
+  }, 'جلسه ذخیره شد.');
+  if (saved) editor.close();
+  else if (!error.textContent) error.textContent = 'ذخیره‌سازی در این مرورگر ممکن نبود.';
+}
 let renderedDay = dateKey();
 $('#session').addEventListener('change', event => {
   const {move} = event.target.dataset;
