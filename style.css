@@ -35,3 +35,7 @@
 .history-actions{margin-top:14px}
 #editor select{width:100%;padding:8px;border:1px solid #42483d;border-radius:8px;background:#111310;color:var(--text);font:inherit}
 #editor-error:not(:empty){margin-top:12px;color:#ffb4a9}
+#log-workout{margin-bottom:14px;align-items:end;gap:12px}
+#log-workout .field{flex:1 1 200px;margin:0}
+#log-workout select{width:100%;padding:8px;border:1px solid #42483d;border-radius:8px;background:#111310;color:var(--text);font:inherit}
+#saved-move-field{margin-top:12px}

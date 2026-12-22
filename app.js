@@ -23,6 +23,8 @@ const shareDialog = $('#share');
 const shareText = $('#share-text');
 const planFile = $('#plan-file');
 const historyFile = $('#history-file');
+const logWorkout = $('#log-workout');
+const savedMove = $('#saved-move');
 const includeHistory = $('#include-history');
 const form = $('#plan-form');
 const uid = () => globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
@@ -140,6 +142,13 @@ function render() {
     '<button class="outline"' + action('share-plan',plan.id) + '>اشتراک‌گذاری</button>' +
     '<button class="outline"' + action('delete',plan.id) + '>حذف</button></div></div></details>'
   ).join('') || '<p class="empty panel">هنوز برنامه‌ای اضافه نشده است.</p>';
+  const planPicker = logWorkout.elements.plan;
+  const selectedPlan = planPicker.value;
+  planPicker.innerHTML = '<option value="">انتخاب برنامه</option>' + state.plans.map(plan =>
+    '<option value="' + escape(plan.id) + '">' + escape(plan.name) + '</option>'
+  ).join('');
+  if (state.plans.some(plan => plan.id === selectedPlan)) planPicker.value = selectedPlan;
+  logWorkout.hidden = !state.plans.length;
   const history = completedSessions();
   $('#share-history').hidden = !history.length;
   $('#export-history').hidden = !history.length;
@@ -368,27 +377,46 @@ function addRow(move = {id:uid(), name:'', sets:3, reps:''}, moveStatus) {
   $('#exercise-fields').append(row);
   return row;
 }
-function openEditor(plan, date) {
-  editingSession = date ? {date, original:JSON.stringify(plan)} : null;
+function openEditor(plan, date, isNewSession = false) {
+  editingSession = isNewSession ? {date:null} : date ? {date, original:JSON.stringify(plan)} : null;
+  const sessionMode = Boolean(editingSession);
   editing = plan?.id ?? null;
-  $('#editor-title').textContent = date ? 'ویرایش جلسه' : editing ? 'ویرایش برنامه' : 'برنامهٔ جدید';
-  $('#editor-save').textContent = date ? 'ذخیرهٔ جلسه' : 'ذخیرهٔ برنامه';
+  $('#editor-title').textContent = isNewSession ? 'ثبت جلسه از برنامه' : date ? 'ویرایش جلسه' : editing ? 'ویرایش برنامه' : 'برنامهٔ جدید';
+  $('#editor-save').textContent = sessionMode ? 'ذخیرهٔ جلسه' : 'ذخیرهٔ برنامه';
   $('#editor-error').textContent = '';
-  $('#session-date-field').hidden = !date;
+  $('#session-date-field').hidden = !sessionMode;
   const dateInput = form.elements.sessionDate;
-  dateInput.disabled = !date;
-  dateInput.required = Boolean(date);
+  dateInput.disabled = !sessionMode;
+  dateInput.required = sessionMode;
   dateInput.max = date && date > dateKey() ? date : dateKey();
   dateInput.value = date ?? '';
+  $('#saved-move-field').hidden = !sessionMode || !state.plans.length;
+  savedMove.innerHTML = '<option value="">انتخاب حرکت</option>' + state.plans.map(item =>
+    '<optgroup label="' + escape(item.name) + '">' + item.exercises.map((move, index) =>
+      '<option value="' + escape(JSON.stringify([item.id, index])) + '">' + escape(move.name) + '</option>'
+    ).join('') + '</optgroup>'
+  ).join('');
   form.elements.title.value = plan?.name ?? '';
   $('#exercise-fields').replaceChildren();
   if (plan) plan.exercises.forEach(move => {
-    const status = plan.done?.includes(move.id) ? 'done' : plan.skipped?.includes(move.id) ? 'skipped' : 'pending';
+    const status = isNewSession || plan.done?.includes(move.id) ? 'done' : plan.skipped?.includes(move.id) ? 'skipped' : 'pending';
     addRow(move, status);
   });
   else addRow();
   editor.showModal();
 }
+logWorkout.addEventListener('submit', event => {
+  event.preventDefault();
+  const selected = state.plans.find(plan => plan.id === logWorkout.elements.plan.value);
+  if (selected) openEditor(selected, null, true);
+});
+savedMove.addEventListener('change', () => {
+  if (!savedMove.value) return;
+  const [id, index] = JSON.parse(savedMove.value);
+  const move = state.plans.find(plan => plan.id === id)?.exercises[index];
+  savedMove.value = '';
+  if (move) addRow({...move, id:uid()}, 'done').querySelector('input').focus();
+});
 document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
 document.addEventListener('click', event => {
   const button = event.target.closest('button[data-action]');
@@ -487,7 +515,7 @@ function saveSession(plan) {
     return;
   }
   const saved = commit(next => {
-    if (JSON.stringify(next.days[date]) !== original) {
+    if (date && JSON.stringify(next.days[date]) !== original) {
       error.textContent = 'جلسه تغییر کرده است. پنجره را ببند و دوباره جلسه را باز کن.';
       return false;
     }
@@ -495,7 +523,7 @@ function saveSession(plan) {
       error.textContent = 'برای این تاریخ یک جلسه وجود دارد. تاریخ دیگری انتخاب کن.';
       return false;
     }
-    delete next.days[date];
+    if (date) delete next.days[date];
     next.days[destination] = {...plan, done, skipped};
   }, 'جلسه ذخیره شد.');
   if (saved) editor.close();
