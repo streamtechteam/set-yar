@@ -39,3 +39,5 @@
 #log-workout .field{flex:1 1 200px;margin:0}
 #log-workout select{width:100%;padding:8px;border:1px solid #42483d;border-radius:8px;background:#111310;color:var(--text);font:inherit}
 #saved-move-field{margin-top:12px}
+.session-editor-row{margin-block:8px}
+.session-editor-row summary{cursor:pointer;color:var(--muted);font-size:.875rem;padding:5px 10px}

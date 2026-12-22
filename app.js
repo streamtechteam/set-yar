@@ -366,17 +366,59 @@ function addRow(move = {id:uid(), name:'', sets:3, reps:''}, moveStatus) {
     '<label class="field">تکرار<input name="reps" dir="auto" maxlength="160" placeholder="مثلاً ۱۲–۱۵ یا ۱۰+۱۰" required value="' + escape(move.reps) + '"></label>' +
     '<button class="icon-button" type="button" data-action="remove-row" aria-label="حذف حرکت">' + icon('close') + '</button>' +
     '<label class="field category-field">دستهٔ حرکت (اختیاری)<input name="category" maxlength="40" placeholder="مثلاً پا" value="' + escape(move.category ?? '') + '"></label>';
-  if (editingSession) {
-    const status = document.createElement('label');
-    status.className = 'field category-field';
-    status.innerHTML = 'وضعیت حرکت<select name="status"><option value="done">انجام شده</option>' +
-      '<option value="pending">انجام نشده</option><option value="skipped">رد شده</option></select>';
-    status.querySelector('select').value = moveStatus ?? 'done';
-    row.append(status);
+  if (!editingSession) {
+    $('#exercise-fields').append(row);
+    return row;
   }
-  $('#exercise-fields').append(row);
+
+  const item = document.createElement('div');
+  item.className = 'session-editor-row';
+  item.dataset.id = move.id;
+  item.dataset.status = moveStatus ?? 'done';
+  const preview = document.createElement('div');
+  preview.dataset.exercisePreview = '';
+  const fields = document.createElement('details');
+  const summary = document.createElement('summary');
+  summary.textContent = 'جزئیات حرکت';
+  fields.open = !move.name;
+  fields.append(summary, row);
+  item.append(preview, fields);
+  $('#exercise-fields').append(item);
+  renderSessionExercise(item);
   return row;
 }
+function readExercise(row) {
+  return {
+    id:row.dataset.id,
+    name:row.querySelector('[name=move]').value.trim(),
+    category:row.querySelector('[name=category]').value.trim(),
+    sets:Number(row.querySelector('[name=sets]').value),
+    reps:row.querySelector('[name=reps]').value.trim()
+  };
+}
+function renderSessionExercise(row) {
+  const move = readExercise(row);
+  move.name ||= 'حرکت جدید';
+  const {status} = row.dataset;
+  row.querySelector('[data-exercise-preview]').innerHTML = exercise(move, true, status === 'done', status === 'skipped');
+}
+form.addEventListener('change', event => {
+  const row = event.target.closest('.session-editor-row');
+  if (!row || !event.target.matches('[data-move]')) return;
+  row.dataset.status = event.target.checked ? 'done' : 'pending';
+  renderSessionExercise(row);
+  row.querySelector('[data-move]').focus({preventScroll:true});
+});
+form.addEventListener('input', event => {
+  if (!event.target.closest('.fields')) return;
+  const row = event.target.closest('.session-editor-row');
+  if (row) renderSessionExercise(row);
+});
+form.addEventListener('invalid', event => {
+  const details = event.target.closest('.session-editor-row details');
+  if (details) details.open = true;
+}, true);
+
 function openEditor(plan, date, isNewSession = false) {
   editingSession = isNewSession ? {date:null} : date ? {date, original:JSON.stringify(plan)} : null;
   const sessionMode = Boolean(editingSession);
@@ -415,7 +457,7 @@ savedMove.addEventListener('change', () => {
   const [id, index] = JSON.parse(savedMove.value);
   const move = state.plans.find(plan => plan.id === id)?.exercises[index];
   savedMove.value = '';
-  if (move) addRow({...move, id:uid()}, 'done').querySelector('input').focus();
+  if (move) addRow({...move, id:uid()}, 'done').closest('.session-editor-row').querySelector('[data-move]').focus();
 });
 document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
 document.addEventListener('click', event => {
@@ -450,11 +492,18 @@ document.addEventListener('click', event => {
   if (action === 'send-share') sendShare();
   if (action === 'download-plan' && sharedPlan) downloadJson(exportPlan(sharedPlan), 'set-yard-plan.json');
   if (action === 'import-plan') planFile.click();
-  if (action === 'skip-move') updateMoveStatus(id, 'toggle-skip', 'button.skip-move');
+  if (action === 'skip-move') {
+    const row = button.closest('.session-editor-row');
+    if (row) {
+      row.dataset.status = row.dataset.status === 'skipped' ? 'pending' : 'skipped';
+      renderSessionExercise(row);
+      row.querySelector('.skip-move').focus({preventScroll:true});
+    } else updateMoveStatus(id, 'toggle-skip', 'button.skip-move');
+  }
   if (action === 'add-row') addRow().querySelector('input').focus();
   if (action === 'remove-row') {
     const rows = $('#exercise-fields');
-    if (rows.children.length > 1) button.closest('.fields').remove();
+    if (rows.children.length > 1) (button.closest('.session-editor-row') ?? button.closest('.fields')).remove();
     else $('#editor-error').textContent = 'دست‌کم یک حرکت لازم است.';
   }
   if (action === 'select' || action === 'start') selectPlan(id, action === 'start');
@@ -471,13 +520,7 @@ document.addEventListener('click', event => {
 form.addEventListener('submit', event => {
   event.preventDefault();
   const name = form.elements.title.value.trim();
-  const exercises = Array.from($('#exercise-fields').children, row => ({
-    id:row.dataset.id,
-    name:row.querySelector('[name=move]').value.trim(),
-    category:row.querySelector('[name=category]').value.trim(),
-    sets:Number(row.querySelector('[name=sets]').value),
-    reps:row.querySelector('[name=reps]').value.trim()
-  }));
+  const exercises = Array.from($('#exercise-fields').children, readExercise);
   if (!name || exercises.some(move => !move.name || !move.reps)) {
     $('#editor-error').textContent = 'نام برنامه، نام حرکت‌ها و تکرار هر حرکت را وارد کن.';
     return;
@@ -506,7 +549,7 @@ function saveSession(plan) {
   const done = [];
   const skipped = [];
   Array.from($('#exercise-fields').children).forEach((row, index) => {
-    const status = row.querySelector('[name=status]').value;
+    const {status} = row.dataset;
     if (status === 'done') done.push(plan.exercises[index].id);
     if (status === 'skipped') skipped.push(plan.exercises[index].id);
   });
